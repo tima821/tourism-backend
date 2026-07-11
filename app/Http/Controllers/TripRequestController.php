@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\TripRequest;
 use App\Http\Requests\StoreTripRequestRequest;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Auth;
 
 class TripRequestController extends Controller
 {
@@ -20,7 +21,7 @@ class TripRequestController extends Controller
     {
         $tripRequest = TripRequest::create([
             ...$request->validated(),
-            'user_id'        => auth()->user()->id,
+            'user_id'        => Auth::id(),
             'request_status' => 'pending',
         ]);
 
@@ -42,7 +43,7 @@ class TripRequestController extends Controller
             ], 404);
         }
 
-        if ($tripRequest->request_type === 'خاصة' && $tripRequest->user_id !== auth()->user()->id) {
+        if ($tripRequest->request_type === 'خاصة' && $tripRequest->user_id !== Auth::user()->id) {
             return response()->json([
                 'status'  => false,
                 'message' => 'غير مصرح لك بعرض هذا الطلب',
@@ -57,7 +58,7 @@ class TripRequestController extends Controller
 
     public function myRequests(): JsonResponse
     {
-        $tripRequests = TripRequest::where('user_id', auth()->user()->id)->get();
+        $tripRequests = TripRequest::where('user_id', Auth::id())->get();
 
         return response()->json([
             'status' => true,

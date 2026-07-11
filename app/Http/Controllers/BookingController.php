@@ -6,6 +6,7 @@ use App\Models\Booking;
 use App\Models\Trip;
 use App\Http\Requests\StoreBookingRequest;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Auth;
 
 class BookingController extends Controller
 {
@@ -28,9 +29,18 @@ class BookingController extends Controller
             ], 404);
         }
 
+        $user = Auth::user();
+
+        if (!$user) {
+            return response()->json([
+                'status'  => false,
+                'message' => 'يجب تسجيل الدخول أولاً',
+            ], 401);
+        }
+
         $booking = Booking::create([
             ...$request->validated(),
-            'user_id'        => auth()->user()->id,
+            'user_id'        => $user->id,
             'booking_price'  => $trip->trip_cost,
             'booking_status' => 'pending',
         ]);
@@ -44,7 +54,16 @@ class BookingController extends Controller
 
     public function myBookings(): JsonResponse
     {
-        $bookings = Booking::where('user_id', auth()->user()->id)
+        $user = Auth::user();
+
+        if (!$user) {
+            return response()->json([
+                'status'  => false,
+                'message' => 'يجب تسجيل الدخول أولاً',
+            ], 401);
+        }
+
+        $bookings = Booking::where('user_id', $user->id)
             ->with('trip')
             ->get();
 
