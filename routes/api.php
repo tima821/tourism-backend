@@ -52,6 +52,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('trip-requests', [TripRequestController::class, 'store']);
     Route::get('trip-requests/{id}', [TripRequestController::class, 'show']);
     Route::get('my-trip-requests', [TripRequestController::class, 'myRequests']);
+    Route::put('trip-requests/{id}/status', [TripRequestController::class, 'updateStatus']);
 
     // مسارات الحجوزات
     Route::post('bookings', [BookingController::class, 'store']);
