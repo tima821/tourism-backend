@@ -53,11 +53,14 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('trip-requests', [TripRequestController::class, 'store']);
     Route::get('trip-requests/{id}', [TripRequestController::class, 'show']);
     Route::get('my-trip-requests', [TripRequestController::class, 'myRequests']);
+    Route::put('trip-requests/{id}/status', [TripRequestController::class, 'updateStatus']);
 
     // مسارات الحجوزات
     Route::post('bookings', [BookingController::class, 'store']);
     Route::get('my-bookings', [BookingController::class, 'myBookings']);
     Route::patch('bookings/{id}/status', [BookingController::class, 'updateStatus']);
+    Route::put('bookings/{id}',    [BookingController::class, 'update']);
+Route::delete('bookings/{id}', [BookingController::class, 'destroy']);
 
     // مسارات الدفع
     Route::post('payments/pay', [PaymentController::class, 'pay']);

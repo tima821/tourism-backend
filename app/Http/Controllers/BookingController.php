@@ -9,9 +9,11 @@ use App\Notifications\BookingCreatedNotification;
 use App\Notifications\BookingStatusNotification;
 use App\Events\BookingCreatedEvent;
 use App\Events\BookingStatusUpdatedEvent;
+use App\Http\Requests\UpdateBookingRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Notification;
 
 class BookingController extends Controller
 {
@@ -44,7 +46,7 @@ class BookingController extends Controller
         ]);
 
         // إشعار بالإيميل والـ DB
-        $user->notify(new BookingCreatedNotification($booking));
+        Notification::send($user, new BookingCreatedNotification($booking));
 
         // إشعار لحظي للـ Frontend
         broadcast(new BookingCreatedEvent($booking))->toOthers();
@@ -86,7 +88,7 @@ class BookingController extends Controller
         $booking->update(['booking_status' => $request->status]);
 
         // إشعار بالإيميل والـ DB
-        $booking->user->notify(new BookingStatusNotification($booking, $request->status));
+        Notification::send($booking->user, new BookingStatusNotification($booking, $request->status));
 
         // إشعار لحظي للـ Frontend
         broadcast(new BookingStatusUpdatedEvent($booking, $request->status))->toOthers();
@@ -97,4 +99,56 @@ class BookingController extends Controller
             'data'    => $booking,
         ], 200);
     }
+    public function update(UpdateBookingRequest $request, int $id): JsonResponse
+{
+    $booking = Booking::find($id);
+
+    if (!$booking) {
+        return response()->json([
+            'status'  => false,
+            'message' => 'الحجز غير موجود',
+        ], 404);
+    }
+
+    if ($booking->user_id !== Auth::user()->id) {
+        return response()->json([
+            'status'  => false,
+            'message' => 'غير مصرح لك بتعديل هذا الحجز',
+        ], 403);
+    }
+
+    $booking->update($request->validated());
+
+    return response()->json([
+        'status'  => true,
+        'message' => 'تم تعديل الحجز بنجاح',
+        'data'    => $booking,
+    ], 200);
+}
+
+public function destroy(int $id): JsonResponse
+{
+    $booking = Booking::find($id);
+
+    if (!$booking) {
+        return response()->json([
+            'status'  => false,
+            'message' => 'الحجز غير موجود',
+        ], 404);
+    }
+
+    if ($booking->user_id !== Auth::user()->id) {
+        return response()->json([
+            'status'  => false,
+            'message' => 'غير مصرح لك بحذف هذا الحجز',
+        ], 403);
+    }
+
+    $booking->delete();
+
+    return response()->json([
+        'status'  => true,
+        'message' => 'تم حذف الحجز بنجاح',
+    ], 200);
+}
 }
