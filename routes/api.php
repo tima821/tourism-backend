@@ -59,6 +59,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('bookings', [BookingController::class, 'store']);
     Route::get('my-bookings', [BookingController::class, 'myBookings']);
     Route::patch('bookings/{id}/status', [BookingController::class, 'updateStatus']);
+    Route::put('bookings/{id}',    [BookingController::class, 'update']);
+Route::delete('bookings/{id}', [BookingController::class, 'destroy']);
 
     // مسارات الدفع
     Route::post('payments/pay', [PaymentController::class, 'pay']);
