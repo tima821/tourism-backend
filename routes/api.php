@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BookingController;
+use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\TripController;
 use App\Http\Controllers\TripRequestController;
 use App\Http\Controllers\HotelManagementController;
@@ -56,6 +57,11 @@ Route::middleware('auth:sanctum')->group(function () {
     // مسارات الحجوزات
     Route::post('bookings', [BookingController::class, 'store']);
     Route::get('my-bookings', [BookingController::class, 'myBookings']);
+    Route::patch('bookings/{id}/status', [BookingController::class, 'updateStatus']);
+
+    // مسارات الدفع
+    Route::post('payments/pay', [PaymentController::class, 'pay']);
+    Route::get('my-payments', [PaymentController::class, 'myPayments']);
 
     // مسارات إدارة الفنادق
     Route::post('/lodgings', [HotelManagementController::class, 'store']);
