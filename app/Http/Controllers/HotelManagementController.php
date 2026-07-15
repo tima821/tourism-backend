@@ -77,45 +77,4 @@ class HotelManagementController extends Controller
             'message' => 'تم حذف الفندق وإلغاء قيوده من قاعدة البيانات'
         ], 200);
     }
-
-
-
-
-    /**
-     * قبول الرحلة
-     */
-    public function acceptTrip($tripId)
-    {
-        // نستخدم موديل Trip الموجود لديك
-        $trip = Trip::find($tripId);
-
-        if (!$trip) {
-            return response()->json(['status' => false, 'message' => 'الرحلة غير موجودة'], 404);
-        }
-
-        // تحديث حالة الطلب إلى مقبول
-        $trip->status = 'accepted';
-        $trip->save();
-
-        return response()->json(['status' => true, 'message' => 'تم قبول الرحلة بنجاح', 'data' => $trip]);
-    }
-
-    /**
-     * رفض الرحلة
-     */
-    public function rejectTrip($tripId)
-    {
-        $trip = Trip::find($tripId);
-
-        if (!$trip) {
-            return response()->json(['status' => false, 'message' => 'الرحلة غير موجودة'], 404);
-        }
-
-        // تحديث حالة الطلب إلى مرفوض
-        $trip->status = 'rejected';
-        $trip->save();
-
-        return response()->json(['status' => true, 'message' => 'تم رفض الرحلة', 'data' => $trip]);
-    }
-
 }

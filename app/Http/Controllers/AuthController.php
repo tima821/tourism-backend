@@ -53,7 +53,7 @@ class AuthController extends Controller
     }
 
 
-   
+
     public function verifyAccount(VerifyAccountRequest $request)
     {
         // ✅ تم إضافة التحقق من انتهاء صلاحية الكود
@@ -74,7 +74,7 @@ class AuthController extends Controller
             'status' => 'active'
         ]);
 
-        
+
         // ✅ حذف كل الأكواد المرتبطة بهذا الإيميل وليس فقط الكود الحالي
         VerificationCode::where('email', $request->email)->delete();
 
@@ -88,7 +88,7 @@ class AuthController extends Controller
 
     public function login(LoginRequest $request)
     {
-       
+
         // ✅ تم تحسين منطق login: التحقق من المستخدم أولاً بدون Auth::attempt
         // لتجنب تسجيل الدخول المؤقت لحسابات غير مفعلة
         $user = User::where('email', $request->email)->first();
@@ -117,7 +117,7 @@ class AuthController extends Controller
             // ✅ إضافة role صراحةً في الـ response لاستخدامه في الـ Frontend
             'role'    => $user->user_type,
         ], 200);
-    
+
     }
 
 public function profile(Request $request)
@@ -190,7 +190,7 @@ public function profile(Request $request)
         ], 200);
     }
 
-   
+
     public function resetPassword(ResetPasswordRequest $request)
     {
         // ✅ تم إضافة التحقق من انتهاء الصلاحية

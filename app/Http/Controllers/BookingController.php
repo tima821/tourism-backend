@@ -100,55 +100,71 @@ class BookingController extends Controller
         ], 200);
     }
     public function update(UpdateBookingRequest $request, int $id): JsonResponse
-{
-    $booking = Booking::find($id);
+    {
+        $booking = Booking::find($id);
 
-    if (!$booking) {
+        if (!$booking) {
+            return response()->json([
+                'status'  => false,
+                'message' => 'الحجز غير موجود',
+            ], 404);
+        }
+
+        if ($booking->user_id !== Auth::user()->id) {
+            return response()->json([
+                'status'  => false,
+                'message' => 'غير مصرح لك بتعديل هذا الحجز',
+            ], 403);
+        }
+
+        $booking->update($request->validated());
+
         return response()->json([
-            'status'  => false,
-            'message' => 'الحجز غير موجود',
-        ], 404);
+            'status'  => true,
+            'message' => 'تم تعديل الحجز بنجاح',
+            'data'    => $booking,
+        ], 200);
     }
+    public function destroy(int $id): JsonResponse
+    {
+        $booking = Booking::with('trip')->find($id);
 
-    if ($booking->user_id !== Auth::user()->id) {
+        if (!$booking) {
+            return response()->json([
+                'status'  => false,
+                'message' => 'الحجز غير موجود',
+            ], 404);
+        }
+
+        // 1. نتحقق أولاً: هل الحجز لك أصلاً؟
+        if ($booking->user_id !== Auth::user()->id) {
+            return response()->json([
+                'status'  => false,
+                'message' => 'غير مصرح لك بحذف هذا الحجز',
+            ], 403);
+        }
+
+        // 2. إذا كان لك، نرى الآن هل هو مدفوع؟
+        if ($booking->booking_status === 'paid') {
+            return response()->json([
+                'status'  => false,
+                'message' => 'لا يمكن حذف حجز مدفوع، يرجى التواصل مع الدعم الفني لاسترجاع الأموال',
+            ], 422);
+        }
+
+        // 3. إذا لم يكن مدفوعاً، نرى هل الوقت يسمح؟
+        if ($booking->trip->start_time <= now()->addDay()) {
+            return response()->json([
+                'status'  => false,
+                'message' => 'لا يمكن حذف الحجز قبل يوم من الرحلة',
+            ], 422);
+        }
+
+        $booking->delete();
+
         return response()->json([
-            'status'  => false,
-            'message' => 'غير مصرح لك بتعديل هذا الحجز',
-        ], 403);
+            'status'  => true,
+            'message' => 'تم حذف الحجز بنجاح',
+        ], 200);
     }
-
-    $booking->update($request->validated());
-
-    return response()->json([
-        'status'  => true,
-        'message' => 'تم تعديل الحجز بنجاح',
-        'data'    => $booking,
-    ], 200);
-}
-
-public function destroy(int $id): JsonResponse
-{
-    $booking = Booking::find($id);
-
-    if (!$booking) {
-        return response()->json([
-            'status'  => false,
-            'message' => 'الحجز غير موجود',
-        ], 404);
-    }
-
-    if ($booking->user_id !== Auth::user()->id) {
-        return response()->json([
-            'status'  => false,
-            'message' => 'غير مصرح لك بحذف هذا الحجز',
-        ], 403);
-    }
-
-    $booking->delete();
-
-    return response()->json([
-        'status'  => true,
-        'message' => 'تم حذف الحجز بنجاح',
-    ], 200);
-}
 }
