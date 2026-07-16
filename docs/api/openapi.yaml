@@ -1,0 +1,2609 @@
+openapi: 3.1.0
+info:
+  title: Tourism Backend API
+  version: 1.0.0-unversioned
+  description: |
+    Source-derived contract for all routes in `routes/api.php`.
+    The server does not currently version its URL. Exact examples, business rules,
+    and implementation risks are expanded in the Markdown documentation beside this file.
+servers:
+  - url: http://localhost:8000/api
+    description: Local Laravel server
+  - url: "{backendOrigin}/api"
+    description: Configured deployment
+    variables:
+      backendOrigin:
+        default: https://example.com
+tags:
+  - name: Authentication
+  - name: Trips
+  - name: Trip requests
+  - name: Bookings
+  - name: Payments
+  - name: Lodgings
+  - name: Transit providers
+  - name: Travel paths
+paths:
+  /register:
+    post:
+      tags: [Authentication]
+      operationId: register
+      summary: Register a pending customer account
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            example:
+              username: samir
+              email: samir@example.com
+              password: password123
+              password_confirmation: password123
+              phone: "+963900000000"
+      responses:
+        '201':
+          description: Account created; activation is still required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterResponse'
+              example:
+                status: true
+                message: تم إنشاء الحساب، يرجى تفعيل الحساب عبر الكود المرسل لإيميلك
+                user:
+                  id: 10
+                  username: samir
+                  user_type: customer
+                  email: samir@example.com
+                  phone: "+963900000000"
+                  status: pending
+                  verification_code: 123456
+                  verification_code_expires_at: '2026-07-16T12:15:00.000000Z'
+                  created_at: '2026-07-16T12:00:00.000000Z'
+                  updated_at: '2026-07-16T12:00:00.000000Z'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /verify-account:
+    post:
+      tags: [Authentication]
+      operationId: verifyAccount
+      summary: Activate an account with its verification code
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerificationCodeRequest'
+            example:
+              email: samir@example.com
+              code: 123456
+      responses:
+        '200':
+          description: Account activated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageSuccess'
+              example:
+                status: true
+                message: تم تفعيل حسابك بنجاح، يمكنك الآن تسجيل الدخول
+        '422':
+          description: Field validation failed or the code is wrong/expired.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/ValidationError'
+                  - $ref: '#/components/schemas/ApplicationError'
+              examples:
+                wrongCode:
+                  value:
+                    status: false
+                    message: الكود غير صحيح، يرجى المحاولة مرة أخرى
+                validation:
+                  value:
+                    message: يرجى إدخال البريد الإلكتروني.
+                    errors:
+                      email: [يرجى إدخال البريد الإلكتروني.]
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /login:
+    post:
+      tags: [Authentication]
+      operationId: login
+      summary: Log in and issue a Sanctum bearer token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+            example:
+              email: samir@example.com
+              password: password123
+      responses:
+        '200':
+          description: Login succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+              example:
+                status: true
+                message: تم تسجيل الدخول بنجاح
+                user:
+                  id: 10
+                  username: samir
+                  user_type: customer
+                  email: samir@example.com
+                  email_verified_at: null
+                  phone: "+963900000000"
+                  status: active
+                  verification_code: "123456"
+                  verification_code_expires_at: "2026-07-16 12:15:00"
+                  created_at: '2026-07-16T12:00:00.000000Z'
+                  updated_at: '2026-07-16T12:05:00.000000Z'
+                token: 1|exampleSanctumPlainTextToken
+                role: customer
+        '401':
+          description: Credentials are wrong.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationError'
+              example:
+                status: false
+                message: البريد الإلكتروني أو كلمة المرور غير صحيحة
+        '403':
+          description: Account is not active.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationError'
+              example:
+                status: false
+                message: حسابك غير مفعل، يرجى إدخال كود التحقق أولاً
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /forget-password:
+    post:
+      tags: [Authentication]
+      operationId: forgetPassword
+      summary: Create a password-reset verification code
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+            example:
+              email: samir@example.com
+      responses:
+        '200':
+          description: Reset code created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageSuccess'
+              example:
+                status: true
+                message: تم إرسال كود إعادة التعيين بنجاح، الكود صالح لمدة 15 دقيقة.
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /verify-code:
+    post:
+      tags: [Authentication]
+      operationId: verifyPasswordResetCode
+      summary: Verify a password-reset code
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerificationCodeRequest'
+            example:
+              email: samir@example.com
+              code: 123456
+      responses:
+        '200':
+          description: Code marked as verified.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageSuccess'
+              example:
+                status: true
+                message: تم التحقق من الكود بنجاح، يمكنك الآن تعيين كلمة مرور جديدة
+        '400':
+          description: Code is wrong or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationError'
+              example:
+                status: false
+                message: الكود غير صحيح أو انتهت صلاحيته
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /reset-password:
+    post:
+      tags: [Authentication]
+      operationId: resetPassword
+      summary: Set a new password after code verification
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password, password_confirmation]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 8
+                password_confirmation:
+                  type: string
+            example:
+              email: samir@example.com
+              password: newPassword123
+              password_confirmation: newPassword123
+      responses:
+        '200':
+          description: Password changed and reset code deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageSuccess'
+              example:
+                status: true
+                message: تم إعادة تعيين كلمة المرور بنجاح
+        '403':
+          description: No verified, unexpired reset record exists.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationError'
+              example:
+                status: false
+                message: لم يتم التحقق من الكود بعد، أو الطلب غير مصرح به
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /user:
+    get:
+      tags: [Authentication]
+      operationId: getAuthenticatedUser
+      summary: Return the authenticated user as a bare object
+      security:
+        - sanctumBearer: []
+      responses:
+        '200':
+          description: Authenticated user; no response envelope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /profile:
+    get:
+      tags: [Authentication]
+      operationId: getProfile
+      summary: Return the authenticated user and role
+      security:
+        - sanctumBearer: []
+      responses:
+        '200':
+          description: Profile returned.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, user, role]
+                properties:
+                  status:
+                    type: boolean
+                    const: true
+                  user:
+                    $ref: '#/components/schemas/User'
+                  role:
+                    type: string
+              example:
+                status: true
+                user:
+                  id: 10
+                  username: samir
+                  user_type: customer
+                  email: samir@example.com
+                  email_verified_at: null
+                  phone: "+963900000000"
+                  status: active
+                  verification_code: "123456"
+                  verification_code_expires_at: "2026-07-16 12:15:00"
+                  created_at: '2026-07-16T12:00:00.000000Z'
+                  updated_at: '2026-07-16T12:05:00.000000Z'
+                role: customer
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /logout:
+    post:
+      tags: [Authentication]
+      operationId: logout
+      summary: Revoke the bearer token used for this request
+      security:
+        - sanctumBearer: []
+      responses:
+        '200':
+          description: Current access token deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageSuccess'
+              example:
+                status: true
+                message: تم تسجيل الخروج بنجاح
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /trips:
+    get:
+      tags: [Trips]
+      operationId: listTrips
+      summary: List all trips without relationships
+      security: []
+      responses:
+        '200':
+          description: Complete, unpaginated trip collection.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripCollectionResponse'
+              example:
+                status: true
+                data:
+                  - id: 15
+                    trip_type: عامة
+                    start_time: '2026-08-01T08:00:00.000000Z'
+                    end_time: '2026-08-07T18:00:00.000000Z'
+                    booking_start_date: '2026-07-16T00:00:00.000000Z'
+                    booking_end_date: '2026-07-30T23:59:00.000000Z'
+                    available_seats: 20
+                    total_seats: 30
+                    trip_cost: '250.00'
+                    created_at: '2026-07-16T12:00:00.000000Z'
+                    updated_at: '2026-07-16T12:00:00.000000Z'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [Trips]
+      operationId: createTrip
+      summary: Create a trip (currently public)
+      description: No authentication or role middleware is applied.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTripRequest'
+      responses:
+        '201':
+          description: Trip created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripWriteResponse'
+              example:
+                status: true
+                message: تم إنشاء الرحلة بنجاح
+                trip:
+                  id: 15
+                  trip_type: عامة
+                  start_time: '2026-08-01T08:00:00.000000Z'
+                  end_time: '2026-08-07T18:00:00.000000Z'
+                  booking_start_date: '2026-07-16T00:00:00.000000Z'
+                  booking_end_date: '2026-07-30T23:59:00.000000Z'
+                  available_seats: 20
+                  total_seats: 30
+                  trip_cost: '250.00'
+                  created_at: '2026-07-16T12:00:00.000000Z'
+                  updated_at: '2026-07-16T12:00:00.000000Z'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /trips/details:
+    get:
+      tags: [Trips]
+      operationId: listTripsWithBookings
+      summary: List all trips with nested bookings
+      security: []
+      responses:
+        '200':
+          description: Complete, unpaginated collection with `bookings` on every trip.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, data]
+                properties:
+                  status:
+                    type: boolean
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TripWithBookings'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /trips/{trip}:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+    get:
+      tags: [Trips]
+      operationId: getTrip
+      summary: Get a trip with nested bookings
+      security: []
+      responses:
+        '200':
+          description: Trip found.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, data]
+                properties:
+                  status:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/TripWithBookings'
+        '404':
+          $ref: '#/components/responses/ModelNotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    put:
+      tags: [Trips]
+      operationId: replaceOrPartiallyUpdateTrip
+      summary: Partially update a trip using PUT (currently public)
+      description: Every field is optional and an empty object is accepted.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTripRequest'
+      responses:
+        '200':
+          description: Trip updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripWriteResponse'
+              example:
+                status: true
+                message: تم تحديث بيانات الرحلة بنجاح
+                trip:
+                  id: 15
+                  trip_type: خاصة
+                  start_time: '2026-08-01T08:00:00.000000Z'
+                  end_time: '2026-08-07T18:00:00.000000Z'
+                  booking_start_date: '2026-07-16T00:00:00.000000Z'
+                  booking_end_date: '2026-07-30T23:59:00.000000Z'
+                  available_seats: 20
+                  total_seats: 30
+                  trip_cost: '250.00'
+                  created_at: '2026-07-16T12:00:00.000000Z'
+                  updated_at: '2026-07-16T13:00:00.000000Z'
+        '404':
+          $ref: '#/components/responses/ModelNotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    patch:
+      tags: [Trips]
+      operationId: partiallyUpdateTrip
+      summary: Partially update a trip using PATCH (currently public)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTripRequest'
+      responses:
+        '200':
+          description: Trip updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripWriteResponse'
+        '404':
+          $ref: '#/components/responses/ModelNotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags: [Trips]
+      operationId: deleteTrip
+      summary: Delete a trip (currently public)
+      description: Deletion can fail with 500 when bookings reference the trip.
+      security: []
+      responses:
+        '200':
+          description: Trip deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageSuccess'
+              example:
+                status: true
+                message: تم حذف الرحلة بنجاح
+        '404':
+          $ref: '#/components/responses/ModelNotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /trips/{trip}/accept:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+    put:
+      tags: [Trips]
+      operationId: acceptTrip
+      summary: Set a trip's intended status to accepted
+      description: Current migrations lack the `status` column, so this normally fails with 500.
+      x-known-issue: trips.status is absent from the current migration.
+      security:
+        - sanctumBearer: []
+      responses:
+        '200':
+          description: Intended response when a compatible status column exists.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripStateResponse'
+              example:
+                status: true
+                message: تم قبول الرحلة بنجاح
+                data:
+                  id: 15
+                  trip_type: عامة
+                  start_time: '2026-08-01T08:00:00.000000Z'
+                  end_time: '2026-08-07T18:00:00.000000Z'
+                  booking_start_date: '2026-07-16T00:00:00.000000Z'
+                  booking_end_date: '2026-07-30T23:59:00.000000Z'
+                  available_seats: 20
+                  total_seats: 30
+                  trip_cost: '250.00'
+                  status: accepted
+                  created_at: '2026-07-16T12:00:00.000000Z'
+                  updated_at: '2026-07-16T13:00:00.000000Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/ModelNotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /trips/{trip}/reject:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+    put:
+      tags: [Trips]
+      operationId: rejectTrip
+      summary: Set a trip's intended status to rejected
+      description: Current migrations lack the `status` column, so this normally fails with 500.
+      x-known-issue: trips.status is absent from the current migration.
+      security:
+        - sanctumBearer: []
+      responses:
+        '200':
+          description: Intended response when a compatible status column exists.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripStateResponse'
+              example:
+                status: true
+                message: تم رفض الرحلة
+                data:
+                  id: 15
+                  trip_type: عامة
+                  start_time: '2026-08-01T08:00:00.000000Z'
+                  end_time: '2026-08-07T18:00:00.000000Z'
+                  booking_start_date: '2026-07-16T00:00:00.000000Z'
+                  booking_end_date: '2026-07-30T23:59:00.000000Z'
+                  available_seats: 20
+                  total_seats: 30
+                  trip_cost: '250.00'
+                  status: rejected
+                  created_at: '2026-07-16T12:00:00.000000Z'
+                  updated_at: '2026-07-16T13:00:00.000000Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/ModelNotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /trip-request-types:
+    get:
+      tags: [Trip requests]
+      operationId: getTripRequestTypes
+      summary: Get allowed trip-request types
+      security: []
+      responses:
+        '200':
+          description: Fixed option list.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, data]
+                properties:
+                  status:
+                    type: boolean
+                    const: true
+                  data:
+                    type: array
+                    prefixItems:
+                      - const: خاصة
+                      - const: عامة
+                    minItems: 2
+                    maxItems: 2
+              example:
+                status: true
+                data: [خاصة, عامة]
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /trip-requests:
+    post:
+      tags: [Trip requests]
+      operationId: createTripRequest
+      summary: Create a trip request for the authenticated user
+      security:
+        - sanctumBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTripRequestRequest'
+            example:
+              seats_count: 4
+              transport_type: حافلة
+              request_type: خاصة
+              hotel_required: true
+              rooms_count: 2
+              from_location: دمشق
+              to_location: اللاذقية
+      responses:
+        '201':
+          description: Trip request created with `pending` status and token user ID.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripRequestResponse'
+              example:
+                status: true
+                message: تم إرسال طلب الرحلة بنجاح
+                data:
+                  id: 31
+                  user_id: 10
+                  seats_count: 4
+                  transport_type: حافلة
+                  request_status: pending
+                  request_type: خاصة
+                  hotel_required: true
+                  rooms_count: 2
+                  from_location: دمشق
+                  to_location: اللاذقية
+                  created_at: '2026-07-16T12:00:00.000000Z'
+                  updated_at: '2026-07-16T12:00:00.000000Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /trip-requests/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IntegerId'
+    get:
+      tags: [Trip requests]
+      operationId: getTripRequest
+      summary: Get one trip request
+      description: Public-type requests are visible to any token; private ones only to their owner.
+      security:
+        - sanctumBearer: []
+      responses:
+        '200':
+          description: Trip request returned.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, data]
+                properties:
+                  status:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/TripRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: A private request belongs to another user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationError'
+              example:
+                status: false
+                message: غير مصرح لك بعرض هذا الطلب
+        '404':
+          description: Request ID not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationError'
+              example:
+                status: false
+                message: الطلب غير موجود
+        '500':
+          $ref: '#/components/responses/ServerError'
+    put:
+      tags: [Trip requests]
+      operationId: updateTripRequestBroken
+      summary: Registered update route (currently broken)
+      description: "`TripRequestController::update` does not exist; authenticated calls fail with 500 before any request contract is processed."
+      x-known-issue: Missing controller method.
+      security:
+        - sanctumBearer: []
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags: [Trip requests]
+      operationId: deleteTripRequestBroken
+      summary: Registered delete route (currently broken)
+      description: "`TripRequestController::destroy` does not exist; authenticated calls fail with 500."
+      x-known-issue: Missing controller method.
+      security:
+        - sanctumBearer: []
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /my-trip-requests:
+    get:
+      tags: [Trip requests]
+      operationId: listMyTripRequests
+      summary: List trip requests belonging to the token user
+      security:
+        - sanctumBearer: []
+      responses:
+        '200':
+          description: Complete, unpaginated collection.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, data]
+                properties:
+                  status:
+                    type: boolean
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TripRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /trip-requests/{id}/status:
+    parameters:
+      - $ref: '#/components/parameters/IntegerId'
+    put:
+      tags: [Trip requests]
+      operationId: updateTripRequestStatus
+      summary: Set any trip request status (no role/ownership check)
+      description: Every accepted call creates another unlinked zero-cost trip; the created trip is not returned.
+      security:
+        - sanctumBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              required: [request_status]
+              properties:
+                request_status:
+                  oneOf:
+                    - type: string
+                      enum: [pending, accepted, rejected]
+                    - type: boolean
+                      const: true
+                      description: Accidentally accepted because the controller uses non-strict PHP `in_array`; clients must not rely on this bug.
+            example:
+              request_status: accepted
+      responses:
+        '200':
+          description: Status updated; message varies by status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripRequestResponse'
+              examples:
+                accepted:
+                  value:
+                    status: true
+                    message: تم قبول الطلب وإنشاء رحلة جديدة بنجاح
+                    data:
+                      id: 31
+                      user_id: 10
+                      seats_count: 4
+                      transport_type: حافلة
+                      request_status: accepted
+                      request_type: خاصة
+                      hotel_required: true
+                      rooms_count: 2
+                      from_location: دمشق
+                      to_location: اللاذقية
+                      created_at: '2026-07-16T12:00:00.000000Z'
+                      updated_at: '2026-07-16T13:00:00.000000Z'
+                rejected:
+                  value:
+                    status: true
+                    message: تم رفض الطلب
+                    data:
+                      id: 31
+                      user_id: 10
+                      seats_count: 4
+                      transport_type: حافلة
+                      request_status: rejected
+                      request_type: خاصة
+                      hotel_required: true
+                      rooms_count: 2
+                      from_location: دمشق
+                      to_location: اللاذقية
+                      created_at: '2026-07-16T12:00:00.000000Z'
+                      updated_at: '2026-07-16T13:00:00.000000Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: Request ID not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationError'
+              example:
+                status: false
+                message: الطلب غير موجود
+        '422':
+          description: Missing/unsupported `request_status` other than the accidentally accepted boolean `true`; manually generated, not the Laravel validation envelope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationError'
+              example:
+                status: false
+                message: الحالة غير صحيحة
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /booking-types:
+    get:
+      tags: [Bookings]
+      operationId: getBookingTypes
+      summary: Get allowed booking types
+      security: []
+      responses:
+        '200':
+          description: Fixed option list.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, data]
+                properties:
+                  status:
+                    type: boolean
+                    const: true
+                  data:
+                    type: array
+                    prefixItems:
+                      - const: فردي
+                      - const: جماعي
+                    minItems: 2
+                    maxItems: 2
+              example:
+                status: true
+                data: [فردي, جماعي]
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /bookings:
+    post:
+      tags: [Bookings]
+      operationId: createBooking
+      summary: Create a pending booking for the token user
+      security:
+        - sanctumBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBookingRequest'
+            example:
+              trip_id: 15
+              booking_type: فردي
+              age_category: بالغ
+              hotel_rooms: 1
+              seats_count: 1
+              national_id: "01234567890"
+              passport_number: P1234567
+      responses:
+        '201':
+          description: Booking persisted, notification sent, broadcast queued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingResponse'
+              example:
+                status: true
+                message: تم إنشاء الحجز بنجاح
+                data:
+                  id: 21
+                  user_id: 10
+                  trip_id: 15
+                  booking_type: فردي
+                  age_category: بالغ
+                  hotel_rooms: 1
+                  seats_count: 1
+                  national_id: "01234567890"
+                  passport_number: P1234567
+                  booking_price: '250.00'
+                  booking_status: pending
+                  created_at: '2026-07-16T12:00:00.000000Z'
+                  updated_at: '2026-07-16T12:00:00.000000Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: Race-only response if a trip disappears after validation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationError'
+              example:
+                status: false
+                message: الرحلة غير موجودة
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /my-bookings:
+    get:
+      tags: [Bookings]
+      operationId: listMyBookings
+      summary: List token user's bookings with nested trip
+      security:
+        - sanctumBearer: []
+      responses:
+        '200':
+          description: Complete, unpaginated collection.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, data]
+                properties:
+                  status:
+                    type: boolean
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BookingWithTrip'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /bookings/{id}/status:
+    parameters:
+      - $ref: '#/components/parameters/IntegerId'
+    patch:
+      tags: [Bookings]
+      operationId: updateBookingStatus
+      summary: Accept or reject any booking (no role/ownership check)
+      security:
+        - sanctumBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [accepted, rejected]
+            example:
+              status: accepted
+      responses:
+        '200':
+          description: Status updated; notification and broadcast attempted. Serialized data includes the user relation loaded for notification.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, message, data]
+                properties:
+                  status:
+                    type: boolean
+                    const: true
+                  message:
+                    type: string
+                    enum: [تم قبول الحجز, تم رفض الحجز]
+                  data:
+                    $ref: '#/components/schemas/BookingWithUser'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: Booking ID not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationError'
+              example:
+                status: false
+                message: الحجز غير موجود
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /bookings/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IntegerId'
+    put:
+      tags: [Bookings]
+      operationId: updateBooking
+      summary: Partially update an owned booking
+      description: All fields are optional despite the PUT verb; trip, price, status, and owner cannot be changed here.
+      security:
+        - sanctumBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateBookingRequest'
+      responses:
+        '200':
+          description: Booking updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingResponse'
+              example:
+                status: true
+                message: تم تعديل الحجز بنجاح
+                data:
+                  id: 21
+                  user_id: 10
+                  trip_id: 15
+                  booking_type: فردي
+                  age_category: بالغ
+                  hotel_rooms: 0
+                  seats_count: 1
+                  national_id: "01234567890"
+                  passport_number: P1234567
+                  booking_price: '250.00'
+                  booking_status: pending
+                  created_at: '2026-07-16T12:00:00.000000Z'
+                  updated_at: '2026-07-16T13:00:00.000000Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: Booking belongs to another user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationError'
+              example:
+                status: false
+                message: غير مصرح لك بتعديل هذا الحجز
+        '404':
+          description: Booking ID not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationError'
+              example:
+                status: false
+                message: الحجز غير موجود
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags: [Bookings]
+      operationId: deleteBooking
+      summary: Delete an owned, unpaid booking more than 24 hours before the trip
+      security:
+        - sanctumBearer: []
+      responses:
+        '200':
+          description: Booking deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageSuccess'
+              example:
+                status: true
+                message: تم حذف الحجز بنجاح
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: Booking belongs to another user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationError'
+              example:
+                status: false
+                message: غير مصرح لك بحذف هذا الحجز
+        '404':
+          description: Booking ID not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationError'
+              example:
+                status: false
+                message: الحجز غير موجود
+        '422':
+          description: Paid booking or trip starts in 24 hours or less.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationError'
+              examples:
+                paid:
+                  value:
+                    status: false
+                    message: لا يمكن حذف حجز مدفوع، يرجى التواصل مع الدعم الفني لاسترجاع الأموال
+                tooLate:
+                  value:
+                    status: false
+                    message: لا يمكن حذف الحجز قبل يوم من الرحلة
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /payments/pay:
+    post:
+      tags: [Payments]
+      operationId: payBooking
+      summary: Immediately mark an accepted owned booking paid via Sham Cash
+      security:
+        - sanctumBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              required: [booking_id, payment_method]
+              properties:
+                booking_id:
+                  type: integer
+                  minimum: 1
+                payment_method:
+                  type: string
+                  const: شام كاش
+            example:
+              booking_id: 21
+              payment_method: شام كاش
+      responses:
+        '200':
+          description: Payment record created as completed and booking changed to paid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentReceiptResponse'
+              example:
+                status: true
+                message: تم الدفع بنجاح عبر شام كاش
+                data:
+                  transaction_id: SC-A1B2C3D4E5
+                  amount: '250.00'
+                  payment_method: شام كاش
+                  paid_at: '2026-07-16T12:30:00.000000Z'
+                  booking_status: paid
+        '400':
+          description: Booking is not exactly `accepted`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationError'
+              example:
+                status: false
+                message: لا يمكن الدفع إلا بعد قبول الحجز
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: Booking belongs to another user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationError'
+              example:
+                status: false
+                message: غير مصرح لك بالدفع لهذا الحجز
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /my-payments:
+    get:
+      tags: [Payments]
+      operationId: listMyPayments
+      summary: List token user's payments with nested booking
+      security:
+        - sanctumBearer: []
+      responses:
+        '200':
+          description: Complete, unpaginated collection.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, data]
+                properties:
+                  status:
+                    type: boolean
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PaymentWithBooking'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /lodgings:
+    get:
+      tags: [Lodgings]
+      operationId: listLodgings
+      summary: List all hotels with creator accounts
+      security: []
+      responses:
+        '200':
+          description: Complete, unpaginated collection.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, message, data]
+                properties:
+                  status:
+                    type: boolean
+                    const: true
+                  message:
+                    type: string
+                    const: تم جلب سجلات الفنادق بنجاح
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/HotelWithCreator'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [Lodgings]
+      operationId: createLodging
+      summary: Create a hotel
+      description: Any bearer token reaches this route. Current validator filename can cause 500.
+      x-known-issue: HotelDataValidator is stored in Consola.php, violating PSR-4 naming.
+      security:
+        - sanctumBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HotelInput'
+      responses:
+        '201':
+          description: Intended create response when the validator autoloads.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, message, data]
+                properties:
+                  status:
+                    type: boolean
+                    const: true
+                  message:
+                    type: string
+                    const: تم إدراج الفندق بنجاح في النظام
+                  data:
+                    $ref: '#/components/schemas/Hotel'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /lodgings/{hotel}:
+    parameters:
+      - name: hotel
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      tags: [Lodgings]
+      operationId: getLodging
+      summary: Get a hotel with its creator account
+      security: []
+      responses:
+        '200':
+          description: Hotel found.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, data]
+                properties:
+                  status:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/HotelWithCreator'
+        '404':
+          $ref: '#/components/responses/ModelNotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    put:
+      tags: [Lodgings]
+      operationId: updateLodging
+      summary: Replace all hotel input fields
+      description: Current validator filename and unique-ignore construction can cause 500/incorrect 422.
+      x-known-issue: The route-bound model is concatenated into a string unique rule instead of its ID.
+      security:
+        - sanctumBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HotelInput'
+      responses:
+        '200':
+          description: Intended update response.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, message, data]
+                properties:
+                  status:
+                    type: boolean
+                    const: true
+                  message:
+                    type: string
+                    const: تم تحديث بيانات الفندق بنجاح
+                  data:
+                    $ref: '#/components/schemas/Hotel'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/ModelNotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags: [Lodgings]
+      operationId: deleteLodging
+      summary: Delete a hotel
+      security:
+        - sanctumBearer: []
+      responses:
+        '200':
+          description: Hotel deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageSuccess'
+              example:
+                status: true
+                message: تم حذف الفندق وإلغاء قيوده من قاعدة البيانات
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/ModelNotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /transit-providers:
+    get:
+      tags: [Transit providers]
+      operationId: listTransitProviders
+      summary: List all transport companies with registrant accounts
+      security: []
+      responses:
+        '200':
+          description: Complete, unpaginated collection.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, message, data]
+                properties:
+                  status:
+                    type: boolean
+                    const: true
+                  message:
+                    type: string
+                    const: تم جلب بيانات شركات النقل بنجاح
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TransportCompanyWithRegistrant'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [Transit providers]
+      operationId: createTransitProvider
+      summary: Create a transport company
+      security:
+        - sanctumBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransportCompanyInput'
+      responses:
+        '201':
+          description: Company created.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, message, data]
+                properties:
+                  status:
+                    type: boolean
+                    const: true
+                  message:
+                    type: string
+                    const: تم تسجيل شركة النقل بنجاح
+                  data:
+                    $ref: '#/components/schemas/TransportCompany'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /transit-providers/{transportCompany}:
+    parameters:
+      - name: transportCompany
+        in: path
+        required: true
+        description: Wire-level company ID. The GET Laravel route names this parameter `transport_company`; Laravel 12 resolves the camel-case controller argument through its snake-case fallback.
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      tags: [Transit providers]
+      operationId: getTransitProvider
+      summary: Get a transport company with its registrant account
+      security: []
+      responses:
+        '200':
+          description: Company found.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, data]
+                properties:
+                  status:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/TransportCompanyWithRegistrant'
+        '404':
+          $ref: '#/components/responses/ModelNotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    put:
+      tags: [Transit providers]
+      operationId: updateTransitProvider
+      summary: Replace all transport-company input fields
+      description: Validator does not exclude the current row because it reads the other route-parameter spelling.
+      x-known-issue: Unchanged company_account can fail uniqueness validation.
+      security:
+        - sanctumBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransportCompanyInput'
+      responses:
+        '200':
+          description: Company updated.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, message, data]
+                properties:
+                  status:
+                    type: boolean
+                    const: true
+                  message:
+                    type: string
+                    const: تم تحديث بيانات الشركة بنجاح
+                  data:
+                    $ref: '#/components/schemas/TransportCompany'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/ModelNotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags: [Transit providers]
+      operationId: deleteTransitProvider
+      summary: Delete a transport company
+      security:
+        - sanctumBearer: []
+      responses:
+        '200':
+          description: Company deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageSuccess'
+              example:
+                status: true
+                message: تم حذف شركة النقل من قاعدة البيانات
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/ModelNotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /travel-paths:
+    get:
+      tags: [Travel paths]
+      operationId: listTravelPaths
+      summary: List all travel paths
+      security: []
+      responses:
+        '200':
+          description: Complete, unpaginated collection.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, message, data]
+                properties:
+                  status:
+                    type: boolean
+                    const: true
+                  message:
+                    type: string
+                    const: تم جلب جميع المسارات بنجاح
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TravelPath'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [Travel paths]
+      operationId: createTravelPath
+      summary: Create a travel path
+      security:
+        - sanctumBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TravelPathInput'
+      responses:
+        '201':
+          description: Path created.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, message, data]
+                properties:
+                  status:
+                    type: boolean
+                    const: true
+                  message:
+                    type: string
+                    const: تم إضافة المسار بنجاح
+                  data:
+                    $ref: '#/components/schemas/TravelPath'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /travel-paths/{travelRoute}:
+    parameters:
+      - name: travelRoute
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      tags: [Travel paths]
+      operationId: getTravelPath
+      summary: Get one travel path
+      security: []
+      responses:
+        '200':
+          description: Path found.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, data]
+                properties:
+                  status:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/TravelPath'
+        '404':
+          $ref: '#/components/responses/ModelNotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    put:
+      tags: [Travel paths]
+      operationId: updateTravelPath
+      summary: Replace both travel-path locations
+      security:
+        - sanctumBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TravelPathInput'
+      responses:
+        '200':
+          description: Path updated.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, message, data]
+                properties:
+                  status:
+                    type: boolean
+                    const: true
+                  message:
+                    type: string
+                    const: تم تحديث بيانات المسار بنجاح
+                  data:
+                    $ref: '#/components/schemas/TravelPath'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/ModelNotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags: [Travel paths]
+      operationId: deleteTravelPath
+      summary: Delete a travel path
+      description: The committed foreign key cascades deletion to all `route_stopes` rows for this path.
+      security:
+        - sanctumBearer: []
+      responses:
+        '200':
+          description: Path deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageSuccess'
+              example:
+                status: true
+                message: تم حذف المسار من النظام
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/ModelNotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+components:
+  securitySchemes:
+    sanctumBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: Sanctum personal access token
+      description: Plain-text token returned only by `POST /login`.
+  parameters:
+    IntegerId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    TripId:
+      name: trip
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  responses:
+    Unauthenticated:
+      description: Sanctum token is missing, invalid, or revoked.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/UnauthenticatedError'
+          example:
+            message: Unauthenticated.
+    ValidationError:
+      description: Laravel request validation failed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationError'
+          example:
+            message: The given data was invalid.
+            errors:
+              field:
+                - The field is required.
+    ModelNotFound:
+      description: Implicit route-model binding could not find the record. Exact model name/message can vary.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/FrameworkError'
+          example:
+            message: No query results for model [App\Models\Trip] 999.
+    ServerError:
+      description: Unhandled application, database, notification, broadcast, or configuration error. Debug-mode bodies are not stable.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/FrameworkError'
+          example:
+            message: Server Error
+  schemas:
+    MessageSuccess:
+      type: object
+      additionalProperties: false
+      required: [status, message]
+      properties:
+        status:
+          type: boolean
+          const: true
+        message:
+          type: string
+    ApplicationError:
+      type: object
+      additionalProperties: false
+      required: [status, message]
+      properties:
+        status:
+          type: boolean
+          const: false
+        message:
+          type: string
+    FrameworkError:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+      additionalProperties: true
+    UnauthenticatedError:
+      type: object
+      additionalProperties: false
+      required: [message]
+      properties:
+        message:
+          type: string
+          const: Unauthenticated.
+    ValidationError:
+      type: object
+      additionalProperties: false
+      required: [message, errors]
+      properties:
+        message:
+          type: string
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+    User:
+      type: object
+      additionalProperties: true
+      required: [id, username, user_type, email, phone, status, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+          maxLength: 100
+        user_type:
+          type: string
+          examples: [customer, admin]
+        email:
+          type: string
+          format: email
+        email_verified_at:
+          type: [string, 'null']
+          description: Optional on freshly created in-memory registration response; activation does not set it.
+        phone:
+          type: [string, 'null']
+          maxLength: 20
+        status:
+          type: string
+          examples: [pending, active]
+        verification_code:
+          type: [string, integer, 'null']
+          description: Exposed by current model; integer on registration and usually string after DB reload.
+        verification_code_expires_at:
+          type: [string, 'null']
+          description: Carbon ISO string on registration; usually raw DB datetime string after reload.
+        created_at:
+          type: [string, 'null']
+          format: date-time
+        updated_at:
+          type: [string, 'null']
+          format: date-time
+    RegisterRequest:
+      type: object
+      additionalProperties: true
+      required: [username, email, password, password_confirmation]
+      properties:
+        username:
+          type: string
+          maxLength: 100
+        email:
+          type: string
+          format: email
+        password:
+          minLength: 8
+          description: Laravel validation does not explicitly require string; frontend should send a string.
+        password_confirmation:
+          type: string
+        phone:
+          type: [string, 'null']
+          maxLength: 20
+    RegisterResponse:
+      type: object
+      additionalProperties: false
+      required: [status, message, user]
+      properties:
+        status:
+          type: boolean
+          const: true
+        message:
+          type: string
+          const: تم إنشاء الحساب، يرجى تفعيل الحساب عبر الكود المرسل لإيميلك
+        user:
+          $ref: '#/components/schemas/User'
+    LoginResponse:
+      type: object
+      additionalProperties: false
+      required: [status, message, user, token, role]
+      properties:
+        status:
+          type: boolean
+          const: true
+        message:
+          type: string
+          const: تم تسجيل الدخول بنجاح
+        user:
+          $ref: '#/components/schemas/User'
+        token:
+          type: string
+        role:
+          type: string
+    VerificationCodeRequest:
+      type: object
+      additionalProperties: true
+      required: [email, code]
+      properties:
+        email:
+          type: string
+          format: email
+        code:
+          oneOf:
+            - type: integer
+            - type: string
+              pattern: '^\d+$'
+    Trip:
+      type: object
+      additionalProperties: true
+      required:
+        - id
+        - trip_type
+        - start_time
+        - end_time
+        - booking_start_date
+        - booking_end_date
+        - available_seats
+        - total_seats
+        - trip_cost
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: integer
+        trip_type:
+          type: string
+          maxLength: 50
+        start_time:
+          type: string
+          format: date-time
+        end_time:
+          type: string
+          format: date-time
+        booking_start_date:
+          type: string
+          format: date-time
+        booking_end_date:
+          type: string
+          format: date-time
+        available_seats:
+          type: integer
+        total_seats:
+          type: integer
+        trip_cost:
+          type: string
+          pattern: '^-?\d+\.\d{2}$'
+          description: Eloquent `decimal:2` cast.
+        created_at:
+          type: [string, 'null']
+          format: date-time
+        updated_at:
+          type: [string, 'null']
+          format: date-time
+    TripWithBookings:
+      allOf:
+        - $ref: '#/components/schemas/Trip'
+        - type: object
+          required: [bookings]
+          properties:
+            bookings:
+              type: array
+              items:
+                $ref: '#/components/schemas/Booking'
+    TripWithStatus:
+      allOf:
+        - $ref: '#/components/schemas/Trip'
+        - type: object
+          required: [status]
+          properties:
+            status:
+              type: string
+              enum: [accepted, rejected]
+    TripCollectionResponse:
+      type: object
+      additionalProperties: false
+      required: [status, data]
+      properties:
+        status:
+          type: boolean
+          const: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Trip'
+    TripWriteResponse:
+      type: object
+      additionalProperties: false
+      required: [status, message, trip]
+      properties:
+        status:
+          type: boolean
+          const: true
+        message:
+          type: string
+        trip:
+          $ref: '#/components/schemas/Trip'
+    TripStateResponse:
+      type: object
+      additionalProperties: false
+      required: [status, message, data]
+      properties:
+        status:
+          type: boolean
+          const: true
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/TripWithStatus'
+    CreateTripRequest:
+      type: object
+      additionalProperties: true
+      required:
+        - trip_type
+        - start_time
+        - end_time
+        - booking_start_date
+        - booking_end_date
+        - available_seats
+        - total_seats
+        - trip_cost
+      properties:
+        trip_type:
+          type: string
+          maxLength: 50
+        start_time:
+          type: string
+          format: date-time
+        end_time:
+          type: string
+          format: date-time
+          description: Must be after `start_time`.
+        booking_start_date:
+          type: string
+          format: date-time
+        booking_end_date:
+          type: string
+          format: date-time
+          description: Must be after `booking_start_date`.
+        available_seats:
+          type: integer
+        total_seats:
+          type: integer
+        trip_cost:
+          type: number
+    UpdateTripRequest:
+      type: object
+      additionalProperties: true
+      description: All properties optional. Cross-field `after:` rules only compare fields supplied in this same request.
+      properties:
+        trip_type:
+          type: string
+          maxLength: 50
+        start_time:
+          type: string
+          format: date-time
+        end_time:
+          type: string
+          format: date-time
+        booking_start_date:
+          type: string
+          format: date-time
+        booking_end_date:
+          type: string
+          format: date-time
+        available_seats:
+          type: integer
+        total_seats:
+          type: integer
+        trip_cost:
+          type: number
+    TripRequest:
+      type: object
+      additionalProperties: true
+      required:
+        - id
+        - user_id
+        - seats_count
+        - transport_type
+        - request_status
+        - request_type
+        - hotel_required
+        - from_location
+        - to_location
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: integer
+        user_id:
+          type: integer
+        seats_count:
+          type: integer
+        transport_type:
+          type: string
+        request_status:
+          oneOf:
+            - type: string
+              examples: [pending, accepted, rejected]
+            - type: boolean
+              const: true
+              description: Boolean true can slip through the controller's non-strict `in_array` check.
+        request_type:
+          type: string
+          enum: [خاصة, عامة]
+        hotel_required:
+          type: boolean
+        rooms_count:
+          type: [integer, 'null']
+          description: May be omitted from the immediate create response when the request omitted it.
+        from_location:
+          type: string
+        to_location:
+          type: string
+        created_at:
+          type: [string, 'null']
+          format: date-time
+        updated_at:
+          type: [string, 'null']
+          format: date-time
+    CreateTripRequestRequest:
+      type: object
+      additionalProperties: true
+      required:
+        - seats_count
+        - transport_type
+        - request_type
+        - hotel_required
+        - from_location
+        - to_location
+      allOf:
+        - if:
+            properties:
+              hotel_required:
+                const: true
+            required: [hotel_required]
+          then:
+            required: [rooms_count]
+            properties:
+              rooms_count:
+                type: integer
+                minimum: 1
+      properties:
+        seats_count:
+          type: integer
+          minimum: 1
+        transport_type:
+          type: string
+          maxLength: 50
+        request_type:
+          type: string
+          enum: [خاصة, عامة]
+        hotel_required:
+          type: boolean
+        rooms_count:
+          type: [integer, 'null']
+          minimum: 1
+          description: Required when `hotel_required` is true.
+        from_location:
+          type: string
+          maxLength: 100
+        to_location:
+          type: string
+          maxLength: 100
+    TripRequestResponse:
+      type: object
+      additionalProperties: false
+      required: [status, message, data]
+      properties:
+        status:
+          type: boolean
+          const: true
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/TripRequest'
+    Booking:
+      type: object
+      additionalProperties: true
+      required:
+        - id
+        - user_id
+        - trip_id
+        - booking_type
+        - age_category
+        - hotel_rooms
+        - seats_count
+        - national_id
+        - booking_price
+        - booking_status
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: integer
+        user_id:
+          type: integer
+        trip_id:
+          type: integer
+        booking_type:
+          type: string
+          examples: [فردي, جماعي]
+        age_category:
+          type: string
+        hotel_rooms:
+          type: integer
+        seats_count:
+          type: integer
+        national_id:
+          type: string
+        passport_number:
+          type: [string, 'null']
+          description: May be omitted from the immediate create response when the request omitted it.
+        booking_price:
+          oneOf:
+            - type: string
+              pattern: '^-?\d+\.\d{2}$'
+            - type: number
+        booking_status:
+          type: string
+          examples: [pending, accepted, rejected, paid]
+        created_at:
+          type: [string, 'null']
+          format: date-time
+        updated_at:
+          type: [string, 'null']
+          format: date-time
+    BookingWithTrip:
+      allOf:
+        - $ref: '#/components/schemas/Booking'
+        - type: object
+          required: [trip]
+          properties:
+            trip:
+              $ref: '#/components/schemas/Trip'
+    BookingWithUser:
+      allOf:
+        - $ref: '#/components/schemas/Booking'
+        - type: object
+          required: [user]
+          properties:
+            user:
+              $ref: '#/components/schemas/User'
+    CreateBookingRequest:
+      type: object
+      additionalProperties: true
+      required:
+        - trip_id
+        - booking_type
+        - age_category
+        - hotel_rooms
+        - seats_count
+        - national_id
+      properties:
+        trip_id:
+          type: integer
+          minimum: 1
+        booking_type:
+          type: string
+          enum: [فردي, جماعي]
+        age_category:
+          type: string
+          maxLength: 50
+        hotel_rooms:
+          type: integer
+          minimum: 0
+        seats_count:
+          type: integer
+          minimum: 1
+        national_id:
+          type: string
+          maxLength: 50
+        passport_number:
+          type: [string, 'null']
+          maxLength: 50
+    UpdateBookingRequest:
+      type: object
+      additionalProperties: true
+      description: Empty object is valid; create-time enum/min/max rules do not apply.
+      properties:
+        booking_type:
+          type: string
+        age_category:
+          type: string
+        hotel_rooms:
+          type: integer
+        seats_count:
+          type: integer
+        national_id:
+          type: string
+        passport_number:
+          type: [string, 'null']
+    BookingResponse:
+      type: object
+      additionalProperties: false
+      required: [status, message, data]
+      properties:
+        status:
+          type: boolean
+          const: true
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/Booking'
+    Payment:
+      type: object
+      additionalProperties: true
+      required:
+        - id
+        - booking_id
+        - user_id
+        - amount
+        - payment_method
+        - payment_status
+        - transaction_id
+        - paid_at
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: integer
+        booking_id:
+          type: integer
+        user_id:
+          type: integer
+        amount:
+          type: string
+          pattern: '^-?\d+\.\d{2}$'
+        payment_method:
+          type: string
+          const: شام كاش
+        payment_status:
+          type: string
+          description: Payment endpoint creates `completed`; DB default is `pending` for records created elsewhere.
+          examples: [completed, pending]
+        transaction_id:
+          type: [string, 'null']
+        paid_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: [string, 'null']
+          format: date-time
+        updated_at:
+          type: [string, 'null']
+          format: date-time
+    PaymentWithBooking:
+      allOf:
+        - $ref: '#/components/schemas/Payment'
+        - type: object
+          required: [booking]
+          properties:
+            booking:
+              $ref: '#/components/schemas/Booking'
+    PaymentReceiptResponse:
+      type: object
+      additionalProperties: false
+      required: [status, message, data]
+      properties:
+        status:
+          type: boolean
+          const: true
+        message:
+          type: string
+          const: تم الدفع بنجاح عبر شام كاش
+        data:
+          type: object
+          additionalProperties: false
+          required: [transaction_id, amount, payment_method, paid_at, booking_status]
+          properties:
+            transaction_id:
+              type: string
+              pattern: '^SC-[A-Z0-9]{10}$'
+            amount:
+              type: string
+              pattern: '^-?\d+\.\d{2}$'
+            payment_method:
+              type: string
+              const: شام كاش
+            paid_at:
+              type: string
+              format: date-time
+            booking_status:
+              type: string
+              const: paid
+    Hotel:
+      type: object
+      additionalProperties: true
+      required: [id, hotel_name, hotel_account, location, hotel_status, user_id, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+        hotel_name:
+          type: string
+        hotel_account:
+          type: string
+        location:
+          type: string
+        hotel_status:
+          type: string
+        user_id:
+          type: integer
+        created_at:
+          type: [string, 'null']
+          format: date-time
+        updated_at:
+          type: [string, 'null']
+          format: date-time
+    HotelWithCreator:
+      allOf:
+        - $ref: '#/components/schemas/Hotel'
+        - type: object
+          required: [creator_account]
+          properties:
+            creator_account:
+              $ref: '#/components/schemas/User'
+    HotelInput:
+      type: object
+      additionalProperties: true
+      required: [hotel_name, hotel_account, location, hotel_status, user_id]
+      properties:
+        hotel_name:
+          type: string
+          maxLength: 100
+        hotel_account:
+          type: string
+          maxLength: 100
+        location:
+          type: string
+          maxLength: 150
+        hotel_status:
+          type: string
+          maxLength: 50
+        user_id:
+          type: integer
+          minimum: 1
+    TransportCompany:
+      type: object
+      additionalProperties: true
+      required: [id, company_name, company_account, user_id, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+        company_name:
+          type: string
+        company_account:
+          type: string
+        user_id:
+          type: integer
+        created_at:
+          type: [string, 'null']
+          format: date-time
+        updated_at:
+          type: [string, 'null']
+          format: date-time
+    TransportCompanyWithRegistrant:
+      allOf:
+        - $ref: '#/components/schemas/TransportCompany'
+        - type: object
+          required: [registrant_account]
+          properties:
+            registrant_account:
+              $ref: '#/components/schemas/User'
+    TransportCompanyInput:
+      type: object
+      additionalProperties: true
+      required: [company_name, company_account, user_id]
+      properties:
+        company_name:
+          type: string
+          maxLength: 100
+        company_account:
+          type: string
+          maxLength: 100
+        user_id:
+          type: integer
+          minimum: 1
+    TravelPath:
+      type: object
+      additionalProperties: true
+      required: [id, start_location, end_location, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+        start_location:
+          type: string
+        end_location:
+          type: string
+        created_at:
+          type: [string, 'null']
+          format: date-time
+        updated_at:
+          type: [string, 'null']
+          format: date-time
+    TravelPathInput:
+      type: object
+      additionalProperties: true
+      required: [start_location, end_location]
+      properties:
+        start_location:
+          type: string
+          maxLength: 100
+        end_location:
+          type: string
+          maxLength: 100
